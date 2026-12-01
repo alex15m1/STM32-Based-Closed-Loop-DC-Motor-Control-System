@@ -22,21 +22,14 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include <stdio.h>
-#include <stdint.h>
-#include <math.h>
-#include <string.h>
-
+#include "motor.h"
+#include "encoder.h"
+#include "telemetry.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-typedef enum
-{
-	IDLE,
-	RUNNING,
-	FAULT
-} MotorState;
+
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -63,26 +56,6 @@ TIM_HandleTypeDef htim4;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-uint16_t previousEncoderCount = 0;
-volatile float rpm = 0.0f;
-volatile uint8_t rpmReady = 0;
-
-float targetRPM = 20.0f;
-
-float Kp = 0.5f;
-float Ki = 0.2f;
-float Kd = 0.01f;
-
-float integral = 0.0f;
-volatile float dutyCycle = 0.0f;
-
-
-float previousError = 0.0f;
-
-volatile MotorState motorState = IDLE;
-GPIO_PinState previousButtonState = GPIO_PIN_RESET;
-
-uint32_t stallCounter = 0;
 
 /* USER CODE END PV */
 
@@ -104,12 +77,6 @@ void MX_USB_HOST_Process(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-// Sends character to STM32 to make it visible in SWV ITM Data Console
-int __io_putchar(int ch)
-{
-    ITM_SendChar(ch);
-    return ch;
-}
 
 /* USER CODE END 0 */
 
@@ -152,52 +119,14 @@ int main(void)
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
   // Start the encoder timer
-  HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL);
 
-  printf("STM32 Motor Control initialized\n");
-
-  char message[] = "Hello from STM32!\r\n";
-
-  HAL_UART_Transmit(&huart2, (uint8_t *)message, strlen(message), HAL_MAX_DELAY);
-
-  // Set the PD13 Pin at Port D, to low (0V)
-  // Essentially choosing a direction for the motor to spin
-  HAL_GPIO_WritePin(GPIOD, GPIO_PIN_13, GPIO_PIN_RESET);
-
-
-
-
-
-
-  // Start PWM on the TIM4 in channel 1, if not working properly call error handler
-  if (HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1) != HAL_OK)
-  {
-	  Error_Handler();
-  }
-
-  printf("PWM initialized without error.\n");
-
-  // Get the intial encoder count
-  previousEncoderCount = __HAL_TIM_GET_COUNTER(&htim3);
-
-
-  // CLear any pending timer update flag
-  __HAL_TIM_CLEAR_FLAG(&htim2, TIM_FLAG_UPDATE);
-
-  // Start Tim2 with interrupts enabled
-  if(HAL_TIM_Base_Start_IT(&htim2) != HAL_OK)
-  {
-	  Error_Handler();
-  }
-
-
+  Encoder_Init();
+  Telemetry_Init();
+  Motor_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-
-  // Set the motor speed to 40% PWM
-  //__HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 3360);
 
   while (1)
   {
@@ -208,78 +137,14 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 
-	  GPIO_PinState currentButtonState = HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin);
+    Motor_HandleButton();
+    Telemetry_Update();
 
-	  if(currentButtonState == GPIO_PIN_SET &&
-			  previousButtonState == GPIO_PIN_RESET)
-	  {
-		  HAL_Delay(20);
-
-		  if(HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_SET)
-		  {
-			 __disable_irq();
-
-			 switch(motorState)
-			 {
-			 	 case IDLE:
-			 		 motorState = RUNNING;
-			 		 break;
-
-			 	 case RUNNING:
-			 		 motorState = IDLE;
-			 		 break;
-			 	 case FAULT:
-			 		 motorState = IDLE;
-			 		 break;
-			 }
-
-			 integral = 0.0f;
-			 previousError = 0.0f;
-			 dutyCycle = 0.0f;
-			 stallCounter = 0;
-
-			 __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 0);
-
-			 __enable_irq();
-		  }
-
-	  }
-
-	  previousButtonState = currentButtonState;
-
-	  if(rpmReady)
-	  {
-		  __disable_irq();
-
-		  MotorState latestState = motorState;
-
-
-		  float latestRPM = rpm;
-		  float latestDutyCycle = dutyCycle;
-		  rpmReady = 0;
-
-		  __enable_irq();
-
-		  const char *stateNames[] = {"IDLE", "RUNNING", "FAULT"};
-
-		  char message[128];
-
-		  snprintf(message, sizeof(message),
-				  "State: %s | Target: %.2f | RPM: %.2f | PWM: %.2f%%\r\n",
-				  stateNames[latestState],
-				  targetRPM,
-				  latestRPM,
-				  latestDutyCycle);
-
-		  HAL_UART_Transmit(&huart2, (uint8_t *)message, strlen(message), 100);
-
-		  printf("%s", message);
-
-	  }
 
   }
-  /* USER CODE END 3 */
+
 }
+/* USER CODE END 3 */
 
 /**
   * @brief System Clock Configuration
@@ -710,111 +575,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
     if (htim->Instance == TIM2)
     {
-        // Read encoder count
-    	uint16_t currentEncoderCount = __HAL_TIM_GET_COUNTER(&htim3);
-
-        // Calculate change in count
-    	int32_t changeInEncoderCount = (int32_t)currentEncoderCount
-    								 - (int32_t)previousEncoderCount;
-
-        // If roll over counting downwards, subtract 65536 to offset
-    	if(changeInEncoderCount > 32767)
-    	{
-    		changeInEncoderCount -= 65536;
-    	}
-    	// If roll over counting upwards, add 65536 to offset
-    	else if(changeInEncoderCount < -32768)
-    	{
-    		changeInEncoderCount += 65536;
-    	}
-
-        // Calculate RPM
-    	float revolutions = (float)changeInEncoderCount / 6533.0f;
-
-    	rpm = (revolutions / 0.1f) * 60.0f;
-
-    	// Exit out of call back function if current state isn't RUNNING
-    	if (motorState != RUNNING)
-    	{
-    		dutyCycle = 0.0f;
-
-    		__HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 0);
-
-    		previousEncoderCount = currentEncoderCount;
-    		rpmReady = 1;
-
-    		return;
-    	}
-
-    	// Detect stalled motoor or missing encoder feedback
-    	if(dutyCycle >= 30.0f && fabsf(rpm) < 1.0f)
-    	{
-    		stallCounter++;
-
-    		if(stallCounter >= 20)
-    		{
-    			motorState = FAULT;
-    		}
-    	}
-    	else
-    	{
-    		stallCounter = 0;
-    	}
-
-    	// Detect overspeed
-    	if(fabsf(rpm) > targetRPM * 1.5f)
-    	{
-    		motorState = FAULT;
-    	}
-
-    	// If motor state is at FAULT, everything is reset and
-    	// cannot restart until B1 is pressed again
-    	if(motorState == FAULT)
-    	{
-    		dutyCycle = 0.0f;
-    		integral = 0.0f;
-    		previousError = 0.0f;
-    		stallCounter = 0;
-
-    		__HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 0);
-
-    		previousEncoderCount = currentEncoderCount;
-    		rpmReady = 1;
-
-    		return;
-    	}
-
-    	float error = targetRPM - rpm;
-
-    	float derivative  = (error - previousError) / 0.1f;
-
-    	integral += error * 0.1f;
-    	if(integral > 100.0f / Ki)
-    	{
-    		integral = 100.0f / Ki;
-    	}
-    	else if(integral < 0.0f)
-    	{
-    		integral = 0.0f;
-    	}
-
-    	// Calculate the duty cycle
-    	dutyCycle = (Kp * error) + (Ki * integral) + (Kd * derivative);
-
-    	if(dutyCycle > 100.0f)
-    	{
-    		dutyCycle = 100.0f;
-    	}
-    	else if(dutyCycle < 0.0f)
-    	{
-    		dutyCycle = 0.0f;
-    	}
-
-    	__HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, (uint32_t)(dutyCycle * 84.0f));
-
-    	previousEncoderCount = currentEncoderCount;
-    	previousError = error;
-    	rpmReady = 1;
+       Motor_Update();
     }
 }
 
