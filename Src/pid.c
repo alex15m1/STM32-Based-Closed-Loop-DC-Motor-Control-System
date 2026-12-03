@@ -1,9 +1,9 @@
 #include "pid.h"
 
 // PID variables used to tune PID controller
-static float Kp = 0.8f;
-static float Ki = 0.3f;
-static float Kd = 0.01f;
+static float Kp = 0.8f; // Represents current error
+static float Ki = 0.3f; // Represents accumulate error
+static float Kd = 0.01f; // Represents current change in error
 
 static float integral = 0.0f;
 static float previousError = 0.0f;

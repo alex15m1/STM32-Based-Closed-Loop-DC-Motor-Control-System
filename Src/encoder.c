@@ -37,6 +37,7 @@ float Encoder_GetRPM(void)
 		changeInEncoderCount += 65536;
 	}
 
+	// Calculate RPM
 	float revolutions = (float)changeInEncoderCount / 6533.0f;
 
 	float rpm = (revolutions / 0.1f) * 60.0f;
