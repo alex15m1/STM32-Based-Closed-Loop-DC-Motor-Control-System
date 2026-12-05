@@ -5,9 +5,35 @@
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="MotorControlGUI.MainWindow"
         Title="MotorControlGUI">
-    <StackPanel>
-        <TextBlock Text="Motor Control" />
-        <TextBlock x:Name="RPMText" Text="0 RPM"/>
-        <Button Content="Test" Click="Test_Click"></Button>
-    </StackPanel>
+    <Border Background="#252525"
+            BorderThickness="3"
+            CornerRadius="10"
+            Padding="25"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center">
+        <StackPanel 
+            Orientation="Vertical"
+            Spacing="15"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center">
+
+            <TextBlock x:Name="CurrentTitle"
+                        FontSize="30" 
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        TextAlignment="Center"
+                        Text="Welcome to the STM32 Motor Control System &#10;Press &quot;Start&quot; to begin displaying motor information">
+            </TextBlock>
+            <TextBlock x:Name="RPMText"
+                        TextAlignment="Center" 
+                        FontSize="24" />
+            <StackPanel Orientation="Vertical"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                <Button Content="Start" Click="Start_Click" HorizontalAlignment="Center" Margin="10">
+                </Button>
+                <Button Content="End" Click="Stop_Click" HorizontalAlignment="Center" Margin="10"></Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
 </Window>
