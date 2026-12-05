@@ -19,6 +19,18 @@ static GPIO_PinState previousButtonState = GPIO_PIN_RESET;
 
 static uint32_t stallCounter = 0;
 
+static volatile char actionKey = 0;
+
+void Request_Motor_Start(void)
+{
+	actionKey = 'A';
+}
+
+void Request_Motor_Stop(void)
+{
+	actionKey = 'B';
+}
+
 // Function to initialize PWM and set direction for motor
 void Motor_Init(void)
 {
@@ -87,6 +99,31 @@ void Motor_HandleButton(void)
 // Update motor speed, check for faults, and regulate PWM output.
 void Motor_Update(void)
 {
+	char key = actionKey;
+
+	actionKey = 0;
+
+	if(key == 'A' && motorState == IDLE)
+	{
+		PID_Reset();
+		stallCounter = 0;
+		dutyCycle = 0;
+		motorState = RUNNING;
+	}
+	else if(key == 'B' && motorState == RUNNING)
+	{
+		PID_Reset();
+		stallCounter = 0;
+		dutyCycle = 0;
+		motorState = IDLE;
+
+		__HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, 0);
+
+	}
+
+
+
+
 	// Get the current RPM from encoder feedback
     rpm = Encoder_GetRPM();
 

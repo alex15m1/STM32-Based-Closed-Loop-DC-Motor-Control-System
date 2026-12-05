@@ -136,9 +136,12 @@ int main(void)
 
 
     /* USER CODE BEGIN 3 */
-
+    Telemetry_Receive();
     Motor_HandleButton();
-    Telemetry_Update();
+    if(rpmReady)
+    {
+   		Telemetry_Update();
+   	}
 
 
   }

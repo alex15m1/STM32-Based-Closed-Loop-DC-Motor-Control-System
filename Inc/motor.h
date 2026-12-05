@@ -20,5 +20,7 @@ extern float targetRPM;
 void Motor_Init(void);
 void Motor_HandleButton(void);
 void Motor_Update(void);
+void Request_Motor_Start(void);
+void Request_Motor_Stop(void);
 
 #endif

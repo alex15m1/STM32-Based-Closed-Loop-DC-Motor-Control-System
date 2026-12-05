@@ -49,21 +49,36 @@ void Telemetry_Update(void)
 
         __enable_irq();
 
-        const char *stateNames[] =
-        {
-            "IDLE",
-            "RUNNING",
-            "FAULT"
-        };
-
         char message[128];
 
-        snprintf(message, sizeof(message), "State: %s | Target: %.2f | RPM: %.2f | PWM: %.2f%%\r\n",
-            stateNames[latestState], targetRPM, latestRPM, latestDutyCycle);
+        snprintf(message, sizeof(message), "%.2f,%.2f,%.2f,%d\r\n",
+            targetRPM, latestRPM, latestDutyCycle, latestState);
 
         // Transmit the new info to external terminal
         HAL_UART_Transmit(&huart2, (uint8_t *)message, strlen(message), 100);
 
         printf("%s", message);
     }
+}
+
+void Telemetry_Receive(void)
+{
+	uint8_t actionKey;
+
+	// Check if UART has received any data
+	    if (__HAL_UART_GET_FLAG(&huart2, UART_FLAG_RXNE))
+	    {
+	        if (HAL_UART_Receive(&huart2, &actionKey, 1, 0) == HAL_OK)
+	        {
+	            if (actionKey == 'A')
+	            {
+	                Request_Motor_Start();
+	            }
+	            else if (actionKey == 'B')
+	            {
+	                Request_Motor_Stop();
+	            }
+	        }
+	    }
+
 }
